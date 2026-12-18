@@ -8,6 +8,39 @@ ROS 2 Humble / Ignition Gazebo（Fortress 6.16）/ MoveIt 2 で、4 自由度ア
 
 ▶ [デモ動画を見る（docs/demo.mp4）](docs/demo.mp4)
 
+---
+
+## 応用2 でのブラッシュアップ（2026-12）：把持の物理化へ向けた接触診断
+
+応用編2（知能ロボティクス）の講義内容（運動学・動力学・制御）を使って、
+「手先に位置を追従させるだけ」だった把持を **物理接触による把持** に置き換える試みを行いました。
+
+- レポート: [`docs/PAI応用2最終課題_happytarro-jpg.pdf`](docs/PAI応用2最終課題_happytarro-jpg.pdf)
+- 診断スクリプト: [`ros2/grasp_probe/`](ros2/grasp_probe/)
+
+### わかったこと（要旨）
+
+1. **グリッパの接触を関節角で判定**：`crane_plus_joint_hand` が全閉 (+0.668 rad) まで行けば空振り、途中で止まれば接触。
+2. **endtip オフセットの既定値が 0**：`crane_plus.urdf.xacro` の `endtip_offset_xyz` は既定 `0 0 0`。
+   公式 `endtip_demo.launch.py` は `0 0 0.09` / `rpy 0 -1.57 0` を設定する。
+   → IK の目標が実際の指先から 9 cm ずれていた。
+3. **姿勢を Z 下向き（`euler(0, π, atan2(y,x))`）に直すと接触した**：hand が −0.708 → −0.326 rad で停止。
+4. **持ち上げは未達**：μ=3.0 にしても、持ち上げると hand は再び閉じ、食材は滑る。
+   Z 下向き姿勢では link4 z ≥ 0.185 に IK 解がなく（可到達域の限界）、yaw も 0°/180° しか解がない。
+5. 摩擦条件 `2μN ≥ mg` を計算すると μ=3 なら N ≥ 0.082 N で足りる → 摩擦以前に「指の当たり方」が課題。
+
+### 応用2 の追加ファイル
+
+```
+ros2/grasp_probe/
+  grasp_diag.py / grasp_diag2.py   関節角を読んで接触を判定する診断
+  ik_orient_test.py                姿勢候補ごとの IK 可否
+  grasp_test3 ... grasp_test11.py  高さ・オフセット・μ=3・IK seed・yaw の試行
+  hand_mesh.py / link4_mesh.py     STL から指の形状を確認
+  build_scene.py                   SDF に μ=3.0 の摩擦設定を追加した版
+  bringup_now.sh                   起動 → シーン生成（録画なし）
+```
+
 ## できること
 
 | 工程 | 内容 |

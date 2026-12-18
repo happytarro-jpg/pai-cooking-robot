@@ -1,0 +1,334 @@
+﻿<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<title>PAI 応用2 最終課題レポート — お料理ロボット 把持の物理化</title>
+<style>
+  @page { size: A4; margin: 16mm 15mm 16mm 15mm; }
+  * { box-sizing: border-box; }
+  body { font-family: "Yu Gothic", "YuGothic", "Meiryo", sans-serif; color: #1f2937;
+         font-size: 10.2pt; line-height: 1.62; margin: 0; }
+  h1 { font-size: 23pt; line-height: 1.3; margin: 0 0 6px; color: #111827; letter-spacing: .01em;}
+  h2 { font-size: 14.5pt; margin: 26px 0 8px; padding: 4px 0 4px 10px; border-left: 6px solid #c2410c;
+       background: #fff7ed; color: #111827; page-break-after: avoid; }
+  h3 { font-size: 11.4pt; margin: 16px 0 5px; color: #9a3412; page-break-after: avoid; }
+  p { margin: 5px 0 7px; }
+  ul, ol { margin: 4px 0 8px; padding-left: 1.35em; }
+  li { margin: 2px 0; }
+  table { border-collapse: collapse; width: 100%; margin: 6px 0 10px; font-size: 9.2pt; page-break-inside: avoid; }
+  th, td { border: 1px solid #cbd5e1; padding: 4px 7px; vertical-align: top; }
+  th { background: #f1f5f9; text-align: left; }
+  td.n, th.n { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  code, .mono { font-family: Consolas, "Yu Gothic", monospace; font-size: 8.9pt; background: #f1f5f9;
+                padding: 0 3px; border-radius: 3px; }
+  pre { font-family: Consolas, "Yu Gothic", monospace; font-size: 8.6pt; line-height: 1.45;
+        background: #0f172a; color: #e2e8f0; padding: 8px 11px; border-radius: 5px;
+        white-space: pre-wrap; page-break-inside: avoid; margin: 6px 0 10px; }
+  .cover { border-bottom: 4px solid #c2410c; padding-bottom: 14px; margin-bottom: 6px; }
+  .kicker { font-size: 10pt; letter-spacing: .08em; color: #9a3412; font-weight: 600; }
+  .sub { font-size: 12.5pt; color: #374151; margin-top: 5px; }
+  .meta { color: #6b7280; font-size: 9.2pt; margin-top: 8px; }
+  .box { border: 1px solid #fdba74; background: #fffbeb; border-radius: 6px; padding: 7px 11px; margin: 7px 0 10px; }
+  .ng { color: #b91c1c; font-weight: 600; }
+  .ok { color: #15803d; font-weight: 600; }
+  .small { font-size: 8.8pt; color: #4b5563; }
+  .cap { font-size: 8.6pt; color: #6b7280; margin: -4px 0 10px; }
+  .pb { page-break-before: always; }
+  .twocol { display: flex; gap: 14px; }
+  .twocol > div { flex: 1; }
+  .kv td:first-child { width: 34%; background: #f8fafc; font-weight: 600; }
+  .tag { display: inline-block; font-size: 8.2pt; padding: 1px 6px; border-radius: 3px; margin-right: 4px; }
+  .t-ok { background: #dcfce7; color: #166534; }
+  .t-ng { background: #fee2e2; color: #991b1b; }
+  .t-mid { background: #fef3c7; color: #92400e; }
+  footer { margin-top: 18px; border-top: 1px solid #cbd5e1; padding-top: 5px; color: #6b7280; font-size: 8.4pt; }
+</style>
+</head>
+<body>
+
+<div class="cover">
+  <div class="kicker">Physical AI 講座 2026 Autumn　応用編2（知能ロボティクス）　最終課題</div>
+  <h1>お料理ロボットの「把持」を物理接触に ―<br>運動学の再点検と接触診断によるブラッシュアップ</h1>
+  <div class="sub">crane_plus + Ignition Gazebo + MoveIt 2 による調理タスクの改善記録</div>
+  <div class="meta">提出日：2027年1月　／　OmniCampus アカウント：happytarro-jpg<br>
+  コード：<span class="mono">https://github.com/happytarro-jpg/pai-cooking-robot</span></div>
+</div>
+
+<h2>0. このレポートの位置づけ（応用1からの継続）</h2>
+<p>応用編1の最終課題として、4 自由度アーム <b>crane_plus</b> を Ignition Gazebo + MoveIt 2 で動かし、
+「にんじん・トマト・ブロッコリーを取ってフライパンへ入れ、最後に混ぜる」という<b>お料理ロボット</b>を
+作成しました（30 動作・約 80 秒）。ただし、材料を運んでいる間の把持は
+<b>手先の位置に食材の位置を 20 Hz で上書きする（set_pose による追従）</b>という実装で、
+<b>指で物理的に掴んでいるわけではありませんでした</b>。</p>
+
+<p>応用編2の評価では<b>「接触を伴うマニピュレーション」</b>が重視されます。
+そこで本課題では、応用編2で学んだ<b>運動学（順運動学・逆運動学・ヤコビアン）・動力学・ロボット制御</b>の
+考え方を使って、<b>「位置追従の把持」を「物理接触による把持」に置き換える</b>ブラッシュアップに挑戦しました。</p>
+
+<div class="box">
+<b>結果（要旨）</b>：<br>
+✅ グリッパを閉じたときの関節角を計測する診断をつくり、<b>「空振り（完閉）」→「実接触（途中で停止）」</b>を
+数値で判定できるようにした。<br>
+✅ 原因として、<b>URDF の endtip オフセットが既定値 0 のまま（公式デモは 0.09 m）</b>で、
+IK の目標点が実際の指先から 9 cm ずれていたことを発見した。<br>
+✅ 姿勢を「Z 下向き」に直すと <b>接触が成立</b>（hand 関節が −0.708 → −0.072 rad で停止）。<br>
+❌ <b>持ち上げは未達</b>：持ち上げると hand は再び閉じていき、食材は滑る。
+摩擦 μ=3.0・yaw 掃引・対象の変更では解決しなかった。<br>
+→ 失敗の原因（可到達域の限界・指の形状・把持力）を分析し、改善案を記録した。
+</div>
+
+<h2>1. 応用1の成果と、何が「接触を伴わない」のか</h2>
+
+<table>
+<tr><th style="width:22%">工程</th><th>応用1での実装</th><th style="width:28%">応用2の観点</th></tr>
+<tr><td>シーン生成</td><td>食材 3 種とフライパンを SDF で生成し、テーブルに配置（<code>build_scene.py</code>）</td><td>—</td></tr>
+<tr><td>把持</td><td>MoveIt の <code>/compute_ik</code> で手先位置 → 関節角、<code>FollowJointTrajectory</code> で実行。<b>把持中は食材の位置を手先に 20 Hz で上書き</b>（<code>set_pose</code>）</td><td class="ng">✗ 接触なし（位置の追従）</td></tr>
+<tr><td>搬送</td><td>食材を手先に追従させたままフライパン上部へ移動</td><td>✗ 同上</td></tr>
+<tr><td>投入</td><td>フライパン上でグリッパを開き、重力で落下</td><td>△ 落下は物理</td></tr>
+<tr><td>撹拌</td><td>フライパンの上で半径 20 mm の円を描く</td><td>△ 食材とは非接触</td></tr>
+</table>
+
+<p>応用1のレポートでも指摘していたとおり、この方式は「物を持っている」のではなく
+<b>「物の位置を腕の先に合わせて書き換えている」</b>だけです。見た目は成立していますが、
+<b>グリッパの開閉・接触力・摩擦は一切使っていません</b>。</p>
+
+<h2>2. 使った応用2の知識（講義との対応）</h2>
+
+<table>
+<tr><th style="width:19%">講義</th><th style="width:30%">テーマ</th><th>本課題での使いどころ</th></tr>
+<tr><td>第3回</td><td>運動学（順運動学・逆運動学・ヤコビアン）</td>
+<td>手先姿勢のクォータニオン（RPY）と IK。手先フレーム（endtip）の定義の確認。
+四点の関節角から手先の並進・回転を計算する考え方（<code>ẋ = J(q) q̇</code>）。特異点 <code>det J = 0</code> の概念。</td></tr>
+<tr><td>第4回</td><td>動力学（運動方程式・順動力学）</td>
+<td>把持の必要条件 <b>2μN ≥ mg</b> の計算。<code>M(q)q̈ + C(q,q̇)q̇ + g(q) = τ + JᵀF</code> の枠組みで「接触力はどこから来るか」を整理。
+SDF の接触パラメータ（μ・kp・kd）の調整。</td></tr>
+<tr><td>第5回</td><td>ロボット制御（運動制御・力制御）</td>
+<td>「グリッパ関節が目標角に届かない＝接触している」という<b>接触検知</b>。
+接触力の推定 <code>F = (Jᵀ)⁺ τ_ext</code>。力制御・インピーダンス制御への展望。</td></tr>
+</table>
+
+<h2>3. 診断の設計：グリッパは本当に物を挟んでいるか</h2>
+
+<p>まず「把持が失敗している」という漠然とした状態を、<b>観測できる量</b>に落としました。
+グリッパの関節 <code>crane_plus_joint_hand</code> の角度を <code>/joint_states</code> から読み、
+<b>閉じた結果が上限まで行けば空振り、途中で止まれば接触</b>と判定します。</p>
+
+<table>
+<tr><th>hand 関節の角度</th><th class="n">値 [rad]</th><th>意味</th></tr>
+<tr><td>全開（<code>GRIPPER_OPEN</code>）</td><td class="n">−0.7089</td><td>指を広げた状態</td></tr>
+<tr><td>全閉（<code>GRIPPER_CLOSE</code>）</td><td class="n">+0.6679</td><td>指が閉じ切った状態（空振り）</td></tr>
+<tr><td>公式デモの open / close</td><td class="n">−0.5236 / +0.1745</td><td>−30° ／ +10°（<code>endtip_pick_and_place.cpp</code>）</td></tr>
+</table>
+
+<h3>診断1（応用1と同じ姿勢のまま）：完閉＝空振り</h3>
+<pre>z = 0.045, orientation = quaternion_from_euler(π, π/2, atan2(y,x)+π)
+open  hand = −0.660
+down  hand = −0.708
+close を 12 段階で −0.708 → +0.667 へ … hand は −0.671, −0.619, −0.534, …, 0.489
+lift 後 hand = +0.667（完閉）   carrot の base_z = +0.025（変化なし）
+
+→ 指は最後まで閉じ切っている ＝ 何も挟んでいない（空振り）</pre>
+
+<p>ここで「グリッパの閉じ方が弱いのか？」「摩擦力の問題か？」と考える前に、
+<b>そもそも指が物に当たっているのか</b>を疑い、手先フレームの定義を確認しました。</p>
+
+<h2>4. 発見：endtip オフセットが既定値 0 のままだった（9 cm のズレ）</h2>
+
+<p><code>crane_plus_description</code> の <code>crane_plus.urdf.xacro</code> では、MoveIt が使う
+手先フレーム <code>crane_plus_link_endtip</code> のオフセットが引数になっています。</p>
+
+<pre>&lt;xacro:arg name="endtip_offset_xyz" default="0 0 0" /&gt;
+&lt;xacro:arg name="endtip_offset_rpy" default="0 0 0" /&gt;
+…  &lt;joint name="${name_joint_endtip}" type="fixed"&gt;
+        &lt;origin xyz="${endtip_offset_xyz}" rpy="${endtip_offset_rpy}"/&gt;
+        &lt;parent link="${name_link_4}"/&gt;  &lt;child link="${name_link_endtip}"/&gt;</pre>
+
+<p>一方、公式のデモ <code>crane_plus_examples/launch/endtip_demo.launch.py</code> は、この引数を次のように設定していました。</p>
+
+<pre>description_loader.endtip_offset_xyz = '0 0 0.09'
+description_loader.endtip_offset_rpy = '0 -1.57 0'</pre>
+
+<p>つまり、こちらが通常の <code>crane_plus_with_table.launch.py</code> を使う限り、
+<b>「endtip」は link4 の原点（手首の回転関節）であって、指先ではない</b>ということです。
+実際に <code>/world/default/pose/info</code> でリンクの位置を読むと、指令した座標に一致するのは link4 で、
+<code>crane_plus_link_hand</code> はそこから 4.5 cm 先にありました。</p>
+
+<table>
+<tr><th>リンク（実測, 姿勢を下向きにした時）</th><th class="n">x</th><th class="n">y</th><th class="n">z</th></tr>
+<tr><td>crane_plus_link4（= endtip の既定位置）</td><td class="n">0.000</td><td class="n">−0.075</td><td class="n">0.155</td></tr>
+<tr><td>crane_plus_link_hand</td><td class="n">−0.0145</td><td class="n">−0.120</td><td class="n">0.155</td></tr>
+</table>
+
+<p>さらに hand の衝突メッシュ（<code>Hand_collision_20201013.stl</code>）を link_hand 座標系で解析すると、
+指は <b>z 方向に 0.105 m 伸びた薄いブレード</b>でした。</p>
+
+<pre>hand mesh bbox (link_hand frame) : x ±0.0244,  y −0.0275 … 0.0110,  z −0.0125 … 0.0929
+z ≥ 0.020 の断面            : x ±0.0170,  y −0.0275 … −0.0060  → 幅 34 mm・厚さ 約 2 mm の板
+hand joint の origin        : link4 から (0, −0.0145, 0.045)</pre>
+
+<div class="box">
+<b>結論</b>：これまでの IK の目標は「link4 の原点」を狙っていたため、<b>指先は目標より 9 cm 先（あるいは上）</b>にあった。
+閉じても対象はすでに指の後ろ ⇒ <b>完閉する（空振り）</b>。これが把持失敗の第一の原因だった。
+</div>
+
+<h3>姿勢の対応関係を IK で確認した</h3>
+<p>下向きの姿勢として有効なクォータニオンの候補を <code>/compute_ik</code> に与えて確認しました（位置 (0, −0.075, 0.06)）。</p>
+<table>
+<tr><th>RPY の指定</th><th>IK の解（関節 4 個）</th></tr>
+<tr><td><code>euler(π, π/2, atan2+π)</code>（旧・応用1）</td><td class="mono">[-1.571, 0.466, -2.261, 1.156]</td></tr>
+<tr><td><b><code>euler(0, π, atan2)</code></b>（新・Z 下向き）</td><td class="mono">[-1.571, 0.466, -2.261, -0.415]</td></tr>
+<tr><td><code>euler(0, π, atan2+π)</code></td><td class="mono">[1.571, -0.466, 2.261, 0.415]</td></tr>
+<tr><td><code>euler(0, −π/2, atan2+π)</code></td><td class="mono">[1.571, -0.466, 2.261, -1.155]</td></tr>
+<tr><td><code>euler(0, π, 0)</code> ／ <code>euler(π, −π/2, atan2+π)</code></td><td>解なし</td></tr>
+</table>
+<p class="small">旧姿勢は link4 の <b>X 軸</b>を下向きにしていましたが、指の伸びる方向は link4 の <b>Z 軸</b>です。
+Z 軸を下向きにする <code>euler(0, π, atan2(y,x))</code> が、公式デモの endtip
+（<code>xyz 0 0 0.09, rpy 0 −1.57 0</code>）と等価な姿勢になります。</p>
+
+<h2>5. 修正したら：接触が取れるようになった</h2>
+
+<p>姿勢を Z 下向きにそろえ、hand の角度を読みながら閉じます（全開 −0.708 → 全閉 +0.667、6 分割）。</p>
+
+<table>
+<tr><th class="n">z（link4 の高さ）</th><th class="n">閉じた後の hand</th><th>判定</th></tr>
+<tr><td class="n">0.175</td><td class="n">−0.326</td><td><span class="tag t-ok">接触</span>途中で止まった</td></tr>
+<tr><td class="n">0.160</td><td class="n">−0.607</td><td><span class="tag t-mid">弱い接触</span></td></tr>
+<tr><td class="n">0.150</td><td class="n">−0.634</td><td><span class="tag t-mid">弱い接触</span></td></tr>
+<tr><td class="n">0.143</td><td class="n">−0.708</td><td>動かず（指が地面／物体に阻まれた）</td></tr>
+</table>
+
+<p>z=0.175 では <b>−0.708 から −0.326 で停止</b>＝目標の +0.667 に届かず、指がにんじんに当たって止まった証拠です。
+<b>これがはじめての「実接触」</b>です（応用1は位置の上書きだったので、一度も起きていませんでした）。</p>
+
+<figure style="margin:6px 0 8px; text-align:center; page-break-inside:avoid;">
+  <img src="fig_grasp.png" style="width:34%; border:1px solid #cbd5e1; border-radius:4px;">
+  <figcaption class="cap">図：Z 下向き姿勢でグリッパを閉じた直後のシーン（Ignition Gazebo）。
+  指がにんじんの上端に当たり、hand 関節は 0.024 rad で停止した（z=0.140 の試行、公式角度 −30°→+10°）。</figcaption>
+</figure>
+
+<h2>6. それでも持ち上がらない — 試行の記録</h2>
+
+<h3>6.1 公式デモのグリッパ角（−30° → +10°）と、摩擦 μ = 3.0</h3>
+<p>物体の SDF に <code>&lt;surface&gt;&lt;friction&gt;&lt;ode&gt;&lt;mu&gt;3.0&lt;/mu&gt;&lt;mu2&gt;3.0&lt;/mu2&gt;</code> と
+接触パラメータ <code>kp 1e6 / kd 100 / min_depth 0.001</code> を追加しました（既定の μ=1.0 から 3 倍）。</p>
+<table>
+<tr><th>条件</th><th class="n">閉じ後 hand</th><th>持ち上げの結果（carrot の base_z）</th></tr>
+<tr><td>公式角度・z=0.140・μ=1.0</td><td class="n">−0.524 → −0.293</td><td>0.025 → 0.026 → 0.030（hand は 0.152 → 0.165 へ再閉）<span class="ng">✗</span></td></tr>
+<tr><td>dx=+0.0145・z=0.140・μ=3.0</td><td class="n">−0.128</td><td>0.025 → 0.028（hand 0.174 まで完閉）<span class="ng">✗</span></td></tr>
+</table>
+
+<h3>6.2 IK の seed を現在の関節角にした（現在の状態から続く解を探す）</h3>
+<p>従来は IK の初期値が <code>HOME_Q</code> 固定で、対象が少し転がるだけで解が出なくなる問題がありました。
+seed を現在の関節角に変えると、<b>z=0.130〜0.150 すべてで IK が通る</b>ようになりました。
+一方、解の枝（肘の向き）が変わり、そのままでは hand が <b>−0.524 から動かない</b>（＝閉じない）ようになりました。
+そこで<b>両方の seed を試す</b>（降下は HOME_Q の枝、持ち上げは現在の q の枝も試す）dual-seed 方式にしました。</p>
+
+<h3>6.3 dual-seed の結果</h3>
+<table>
+<tr><th>試行</th><th class="n">閉じ後 hand</th><th>持ち上げ</th></tr>
+<tr><td>にんじん z=0.175（HOME seed / 全開→全閉）</td><td class="n">−0.072</td><td>z=0.185〜0.225 は <b>両 seed とも IK 解なし</b>。z=0.175 のまま試すと hand 0.099（再閉）<span class="ng">✗</span></td></tr>
+<tr><td>にんじん z=0.150</td><td class="n">−0.049</td><td>0.025 のまま <span class="ng">✗</span></td></tr>
+<tr><td>にんじん z=0.160</td><td class="n">−0.079</td><td>0.025 のまま <span class="ng">✗</span></td></tr>
+<tr><td>にんじん z=0.170</td><td class="n">+0.094</td><td>0.025 のまま <span class="ng">✗</span></td></tr>
+<tr><td>トマト z=0.150（円柱 r=0.022, h=0.042）</td><td class="n">−0.265</td><td>0.021 のまま <span class="ng">✗</span></td></tr>
+<tr><td>トマト z=0.160</td><td class="n">−0.305</td><td><span class="ng">✗</span></td></tr>
+<tr><td>ブロッコリー z=0.150（円柱 r=0.025, h=0.045）</td><td class="n">−0.023</td><td>0.022 のまま <span class="ng">✗</span></td></tr>
+</table>
+
+<h3>6.4 yaw（手先の向き）の掃引</h3>
+<p>手先の yaw を <code>atan2(y,x)</code> から ±45°, ±90°, 180° 回してみることで「指の当たり方」を変えようとしました。</p>
+<table>
+<tr><th>yaw offset</th><th class="n">z=0.165 閉じ後</th><th class="n">z=0.155 閉じ後</th><th>持ち上げ</th></tr>
+<tr><td class="n">0°</td><td class="n">−0.479</td><td class="n">−0.511</td><td>× (0.025 のまま)</td></tr>
+<tr><td class="n">±45° / ±90°</td><td colspan="2">IK 解なし</td><td>—</td></tr>
+<tr><td class="n">180°</td><td class="n">−0.370</td><td class="n">+0.085</td><td>×</td></tr>
+</table>
+<p class="small">4 自由度アームでは、手先を下向きにしたままの yaw は 0° と 180° の２通りしか解がありません（対称）。
+「好きな向きで掴む」自由度がないことも確認できました。</p>
+
+<h2>7. 考察：なぜ持ち上がらないのか</h2>
+
+<h3>7.1 摩擦だけの問題ではない</h3>
+<ul>
+<li>にんじんの質量 m = 0.05 kg → 必要な摩擦は <code>2μN ≥ mg</code>、mg ≈ 0.49 N。</li>
+<li>μ = 3.0 とすれば <b>N ≥ 0.082 N</b> で足りる計算。実際、接触中は hand が止まっている＝指は物体を押している。</li>
+<li>それでも持ち上げると hand が <b>さらに閉じていく</b>（−0.072 → 0.099 など）。
+これは「摩擦で持ち上がる」のではなく、<b>指が物体の上を滑って通過している</b>ことを意味する。</li>
+</ul>
+
+<h3>7.2 幾何と可到達域が律速</h3>
+<ul>
+<li>指は <b>幅 34 mm・厚さ 2 mm の薄いブレード 1 枚</b>。回転して link4 側の固定部との間に挟む構造で、
+挟める高さ・角度の許容範囲が狭い。</li>
+<li>Z 下向き姿勢では <b>link4 の z ≤ 0.175</b> でしか IK が解けない（0.185 以上は両 seed でも解なし）。
+掴んだ高さ（0.175）から上へ持ち上げる余地がない。</li>
+<li>yaw も 0°/180° の 2 通りだけ。対象の形に合わせて指の向きを変えられない。</li>
+</ul>
+
+<h3>7.3 まとめ（3 つの必要条件）</h3>
+<div class="box">
+把持には <b>①指が対象に当たる幾何</b>（endtip の定義・姿勢・高さ）、<b>②十分な押し付け力</b>（トルク・制御）、
+<b>③持ち上げる余地</b>（可到達域・関節余裕）が必要。今回 ① は endtip のオフセット修正で解決し、
+② は摩擦 μ=3 で条件を満たす計算になったが、<b>③の可到達域と ①の当たり方（薄いブレード・yaw の制約）</b>が残った。
+</div>
+
+<h2>8. 今後の改善案</h2>
+<ol>
+<li><b>公式の endtip 定義にそろえる</b>：launch で <code>endtip_offset_xyz='0 0 0.09'</code>, <code>rpy='0 -1.57 0'</code> を設定し、
+公式デモと同じ <code>euler(0, π/2, yaw)</code> で指令する（今回の知見をそのまま利用）。</li>
+<li><b>6 自由度アーム＋平行グリッパ</b>（例：UR3e / Panda）にして、yaw を自由に選べる・持ち上げる関節余裕を作る。</li>
+<li><b>台を置いて高さに余裕を作る</b>：具材を 2 cm 上げた台上に置き、z の可到達域内で持ち上げを完結させる。</li>
+<li><b>力制御・インピーダンス制御</b>：<code>F = K(x_d − x) − D ẋ</code> による接触力の制御。
+接触力は <code>F = (Jᵀ)⁺ τ_ext</code> で推定できる（関節トルクの測定が前提）。</li>
+<li><b>物体形状・摩擦の工夫</b>：木の立方体 5 cm（公式デモの対象）での確認。指先の摩擦係数向上。</li>
+<li><b>DetachableJoint</b> の再検証（応用1では attach が効かなかった）。</li>
+</ol>
+
+<h2>9. AI の活用</h2>
+<p>本ブラッシュアップでは、<b>生成 AI</b> を次の用途で活用しました。</p>
+<ul>
+<li>コードの作成・修正の補助（診断スクリプト、IK の seed 切り替え、SDF の摩擦パラメータ追加 など）</li>
+<li>実行ログ（hand 関節角・姿勢情報）の解析と、原因の仮説立て（endtip オフセット、IK の枝、可到達域）</li>
+<li>本レポートの構成の補助</li>
+</ul>
+<p>AI の出力は必ず<b>シミュレータで実行して数値で確認</b>しました（例：hand 関節の停止角、IK の解の有無、
+<code>pose/info</code> のリンク位置）。AI の提案をそのまま採用したものはありません。</p>
+
+<h2>10. 再現手順（使用ファイル）</h2>
+
+<table>
+<tr><th>ファイル</th><th>役割</th></tr>
+<tr><td class="mono">grasp_diag.py</td><td>診断1：グリッパを段階的に閉じ、hand 角度を読む（旧姿勢で空振りを確認）</td></tr>
+<tr><td class="mono">grasp_diag2.py</td><td>Z 下向き IK（<code>ik_down</code>）、hand 角度購読、接触検知</td></tr>
+<tr><td class="mono">ik_orient_test.py</td><td>候補の姿勢（RPY）で IK が解けるかの確認</td></tr>
+<tr><td class="mono">grasp_test3 … grasp_test11.py</td><td>高さ・dx オフセット・摩擦 μ=3・seed 切替・yaw 掃引などの試行</td></tr>
+<tr><td class="mono">build_scene.py</td><td>シーン生成。SDF に μ=3.0 と接触パラメータを追加</td></tr>
+<tr><td class="mono">hand_mesh.py / link4_mesh.py</td><td>STL の頂点から指の形状（bbox）を求める</td></tr>
+<tr><td class="mono">bringup_now.sh</td><td>Gazebo 起動→シーン生成→カメラ設定</td></tr>
+</table>
+
+<pre># Docker コンテナ（ROS 2 Humble / Ignition Gazebo）内
+source /opt/ros/humble/setup.bash
+source ~/airobot_ws/install/setup.bash
+export DISPLAY=:0
+cd ~/cooking
+bash bringup_now.sh                 # 起動＋シーン生成
+python3 grasp_diag.py               # 診断1（旧姿勢）
+python3 grasp_diag2.py              # 診断2（Z 下向きで接触確認）
+python3 grasp_test9.py              # dual-seed の持ち上げテスト
+python3 grasp_test11.py             # yaw 掃引</pre>
+
+<h2>11. 応用2を振り返って</h2>
+<p>応用2の講義で学んだ「順運動学 → 逆運動学 → ヤコビアン → 動力学 → 制御」は、
+今回まさに <b>「IK が解ける」＝「把持できる」ではない</b>ということを教えてくれました。
+数式の上では IK が通っても、<b>手先フレームの定義（9 cm）や姿勢の解釈（X 軸か Z 軸か）</b>が違っていれば、
+指は物に触れません。逆に、姿勢と定義を正しくすると接触は立ちました。
+そこから先は、摩擦・押し付け力・可到達域という別の制約が現れました。</p>
+<p>単純な「座標を追従させる」だけで済ませていた応用1の実装を、
+<b>接触という物理現象として捉え直す</b>良い機会になりました。</p>
+
+<footer>Physical AI 講座 2026 Autumn　応用編2　最終課題レポート　／　OmniCampus アカウント：happytarro-jpg　／　コード：github.com/happytarro-jpg/pai-cooking-robot</footer>
+
+</body>
+</html>
+
