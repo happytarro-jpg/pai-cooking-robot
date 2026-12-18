@@ -1,4 +1,4 @@
-﻿# お料理ロボット（crane_plus + Ignition Gazebo + MoveIt 2）
+# お料理ロボット（crane_plus + Ignition Gazebo + MoveIt 2）
 
 ROS 2 Humble / Ignition Gazebo（Fortress 6.16）/ MoveIt 2 で、4 自由度アーム **crane_plus** に
 「材料を取る → フライパンへ入れる → 混ぜる」という調理タスクを実行させるプロジェクトです。
@@ -16,6 +16,7 @@ ROS 2 Humble / Ignition Gazebo（Fortress 6.16）/ MoveIt 2 で、4 自由度ア
 「手先に位置を追従させるだけ」だった把持を **物理接触による把持** に置き換える試みを行いました。
 
 - レポート: [`docs/PAI応用2最終課題_happytarro-jpg.pdf`](docs/PAI応用2最終課題_happytarro-jpg.pdf)
+- 解説動画: [`docs/PAI応用2最終課題_happytarro-jpg.mp4`](docs/PAI応用2最終課題_happytarro-jpg.mp4)（2 分 09 秒）
 - 診断スクリプト: [`ros2/grasp_probe/`](ros2/grasp_probe/)
 
 ### わかったこと（要旨）
