@@ -1,4 +1,4 @@
-# お料理ロボット（crane_plus + Ignition Gazebo + MoveIt 2）
+﻿# お料理ロボット（crane_plus + Ignition Gazebo + MoveIt 2）
 
 ROS 2 Humble / Ignition Gazebo（Fortress 6.16）/ MoveIt 2 で、4 自由度アーム **crane_plus** に
 「材料を取る → フライパンへ入れる → 混ぜる」という調理タスクを実行させるプロジェクトです。
