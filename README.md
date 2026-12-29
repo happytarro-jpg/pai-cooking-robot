@@ -15,8 +15,8 @@ ROS 2 Humble / Ignition Gazebo（Fortress 6.16）/ MoveIt 2 で、4 自由度ア
 応用編2（知能ロボティクス）の講義内容（運動学・動力学・制御）を使って、
 「手先に位置を追従させるだけ」だった把持を **物理接触による把持** に置き換える試みを行いました。
 
-- レポート: [`docs/PAI応用2最終課題_happytarro.pdf`](docs/PAI応用2最終課題_happytarro.pdf)
-- 解説動画: [`docs/PAI応用2最終課題_happytarro.mp4`](docs/PAI応用2最終課題_happytarro.mp4)（2 分 09 秒）
+- レポート: [`docs/PAI応用2最終課題_177808.pdf`](docs/PAI応用2最終課題_177808.pdf)
+- 解説動画: [`docs/PAI応用2最終課題_177808.mp4`](docs/PAI応用2最終課題_177808.mp4)（2 分 09 秒）
 - 診断スクリプト: [`ros2/grasp_probe/`](ros2/grasp_probe/)
 
 ### わかったこと（要旨）
